@@ -14,8 +14,8 @@ try {
 const PANEL_URL = chrome.runtime.getURL('panel.html');
 const GITHUB_USER = 'LDPS7';
 const GITHUB_REPO = 'LDPS-e2a';
-const VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/version.json`;
 const CONFIG_API = `https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/contents/config.json`;
+const COMMITS_API = `https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/commits/main`;
 
 // --- Lógica de Janela do Painel ---
 async function openOrFocusPanel() {
@@ -106,7 +106,6 @@ async function loadConfig() {
     if (!res.ok) return null;
     const data = await res.json();
     const content = JSON.parse(atob(data.content));
-    // Salva localmente para sobreviver à reinstalação
     await chrome.storage.local.set({ localConfig: content, configSha: data.sha });
     return { content, sha: data.sha };
   } catch (e) { return null; }
@@ -133,23 +132,40 @@ async function saveConfig(newConfig) {
 
 async function checkForUpdate() {
   try {
-    const res = await fetch(VERSION_URL, { cache: 'no-store' });
+    const res = await fetch(COMMITS_API, { cache: 'no-store' });
     if (!res.ok) return;
     const data = await res.json();
-    const localVersion = chrome.runtime.getManifest().version;
+    // Pega a data do último commit no GitHub
+    const remoteDate = new Date(data.commit.committer.date).getTime();
     
-    // Aviso: mostra apenas se a versão remota for DIFERENTE da local
-    if (data.version !== localVersion) {
-      await chrome.storage.local.set({ updateAvailable: data });
+    // Pega a data de quando esta extensão foi instalada no PC
+    let localInstallDate = await chrome.storage.local.get('installDate');
+    
+    if (!localInstallDate.installDate) {
+      // Se for a primeira vez abrindo, salva a data de hoje e não avisa
+      await chrome.storage.local.set({ installDate: Date.now() });
+      return;
+    }
+
+    // Se o commit do GitHub for mais novo que a instalação local, mostra o aviso
+    if (remoteDate > localInstallDate.installDate + 10000) { // 10 seg de margem
+      await chrome.storage.local.set({ updateAvailable: { 
+        version: "Atualização disponível", 
+        notes: "O código foi atualizado no GitHub. Baixe a nova versão.",
+        download_url: "https://github.com/LDPS7/LDPS-e2a/archive/refs/heads/main.zip"
+      }});
     } else {
       await chrome.storage.local.remove('updateAvailable');
     }
-  } catch (e) {}
+  } catch (e) {
+    console.warn('Falha ao verificar atualização', e);
+  }
 }
 
 // Carrega config e checa update ao iniciar
 loadConfig();
 checkForUpdate();
+setInterval(checkForUpdate, 6 * 60 * 60 * 1000); // Verifica a cada 6h
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return;
