@@ -1,8 +1,8 @@
 {
-  "delayMin": "15",
+  "delayMin": "10",
   "delayMax": "20",
   "dailyLimit": "0",
   "pauseEvery": "10",
-  "mode": "like",
-  "updatedAt": "2026-12-05T20:15:28.991Z"
+  "mode": "both",
+  "updatedAt": "2026-12-05T20:56:12.277Z"
 }
