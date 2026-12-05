@@ -391,7 +391,6 @@ async function iniciarFluxo() {
       }
 
       // ---- 2. escolhe o tipo de ação ----
-      // No modo "Os dois" o e2a seleciona "Todas as ações"; nos outros, o tipo fixo.
       const tipoPedido = mode === 'both' ? 'all' : mode;
       setStatus(`Selecionando: ${nomeTipo(tipoPedido)}...`);
       const acaoTipo = tipoPedido === 'follow' ? 'e2a_select_follow'
@@ -404,7 +403,6 @@ async function iniciarFluxo() {
       }
       if (!(await waitOrAbort(800))) return;
       if (trocou) {
-        // espera o AJAX do e2a trocar a tarefa do filtro escolhido
         const nova = await esperarNoE2a(
           (s) => s.hasLinks && (!chaveAntes || (s.task && s.task.key !== chaveAntes)),
           8000
@@ -412,7 +410,7 @@ async function iniciarFluxo() {
         if (!nova) addLog('A tarefa não mudou depois do filtro. Seguindo com a atual.', 'warn');
       }
 
-      // ---- 3. lê a tarefa (o próprio modal diz se é curtir ou seguir) ----
+      // ---- 3. lê a tarefa ----
       setStatus('Lendo a tarefa...');
       const resTarefa = await sendMsg(e2aTabId, 'e2a_ler_tarefa');
 
@@ -426,11 +424,8 @@ async function iniciarFluxo() {
 
       const task = resTarefa.task;
       const alvo = (task.username || '').replace(/^@+/, '');
-      // a ação real é a que a tarefa pede; o modo só filtra o tipo
       const tipo = task.tipo === 'follow' ? 'follow' : task.tipo === 'like' ? 'like' : escolherTipo();
 
-      // Em modo fixo (Só Curtir / Só Seguir) nunca executa a ação errada.
-      // Se o filtro do e2a não aplicou, ignora a tarefa e pede outra.
       if (mode !== 'both' && task.tipo && task.tipo !== mode) {
         addLog(`Tarefa de ${nomeTipo(task.tipo)} recebida no modo ${nomeTipo(mode)}. Ignorando...`, 'warn');
         await sendMsg(e2aTabId, 'e2a_skip');
@@ -439,11 +434,10 @@ async function iniciarFluxo() {
       }
 
       addLog(`Tarefa #${task.taskId || '?'} — ${tipo === 'follow' ? 'seguir' : 'curtir'} @${alvo || '?'}`, 'info');
-      // conta a ação já aqui: TODA ação assumida entra no total (confirmada ou não)
       stats.total++;
       atualizarContadores();
 
-      // ---- 4. abre a aba do TikTok (Opção 1, ou Opção 2 se der erro) ----
+      // ---- 4. abre a aba do TikTok ----
       const idsBefore = (await allTikTokTabs()).map((t) => t.id);
       let newTab = null;
 
@@ -470,7 +464,7 @@ async function iniciarFluxo() {
         continue;
       }
 
-      // ---- 5. espera a página carregar de verdade ----
+      // ---- 5. espera a página carregar ----
       await waitTabReady(newTab.id, { urlIncludes: 'tiktok.com', timeoutMs: 30000 });
       setStatus(`Aguardando o TikTok carregar (${c.pageLoadSec}s)...`);
       if (!(await waitOrAbort(c.pageLoadSec * 1000))) return;
@@ -481,7 +475,6 @@ async function iniciarFluxo() {
       const enviado = await sendMsg(newTab.id, tipo === 'follow' ? 'startFollowAutomation' : 'startAutomation');
       let result = await resultPromise;
 
-      // content script não respondeu (aba nova ainda carregando): tenta de novo
       if (!result && enviado === null) {
         addLog('O script do TikTok não respondeu. Tentando mais uma vez...', 'warn');
         await wait(3000);
@@ -495,8 +488,7 @@ async function iniciarFluxo() {
         return;
       }
 
-      // ---- 7. RECARREGA a página e confere se a ação persistiu ----
-      // (o fluxo pedido: ação -> aguardar -> atualizar -> aguardar -> fechar)
+      // ---- 7. RECARREGA e confere ----
       if (result && result.success && !result.alreadyDone) {
         setStatus('Atualizando a página para conferir...');
         await new Promise((r) => chrome.tabs.reload(newTab.id, {}, r));
@@ -531,7 +523,6 @@ async function iniciarFluxo() {
         addLog(`Falhou no TikTok: ${(result && result.reason) || 'sem resposta'}`, 'warn');
       }
 
-      // captcha: deixa a aba aberta, pausa e espera o usuário
       if (ehCaptcha) {
         stats.captcha++;
         els.captchaBar.classList.add('on');
@@ -557,7 +548,6 @@ async function iniciarFluxo() {
       await new Promise((r) => chrome.tabs.remove(newTab.id, r));
       await new Promise((r) => chrome.tabs.update(e2aTabId, { active: true }, r));
 
-      // o modal tem que estar de volta na tela
       st = await esperarNoE2a((s) => s.confirmar || s.ignorar, 20000, 'os botões Confirmar/Ignorar aparecerem');
       if (!st) {
         addLog('Os botões Confirmar/Ignorar não voltaram. Recarregando a tarefa.', 'warn');
@@ -566,7 +556,7 @@ async function iniciarFluxo() {
         continue;
       }
 
-      // ---- 10. confirma (esperando 10s como no seu fluxo) ou ignora ----
+      // ---- 10. confirma ou ignora ----
       if (feito) {
         setStatus('Confirmando no e2a em 10s...');
         if (!(await contarEesperar(10))) return;
@@ -586,7 +576,7 @@ async function iniciarFluxo() {
         addLog(`Ação ignorada no e2a (não foi executada)${r && r.ok ? '' : ' — botão Ignorar ausente'}.`, 'err');
       }
 
-      // ---- 11. pausa longa a cada N ações ----
+      // ---- 11. pausa longa ----
       if (c.pauseEvery > 0 && stats.total > 0 && stats.total % c.pauseEvery === 0) {
         const longa = parseRange(c.longPause, 60, 180);
         addLog(`Pausa longa de ${longa}s após ${stats.total} ações.`, 'warn');
@@ -615,7 +605,6 @@ async function iniciarFluxo() {
 }
 
 // ================================================================ controles
-// Um único botão: INICIAR -> PAUSAR -> RETOMAR -> PAUSAR...
 function atualizarBotao() {
   const b = els.startBtn;
   if (!b) return;
@@ -670,7 +659,6 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
   });
 });
 
-// restaura o modo salvo
 chrome.storage.local.get({ actionMode: 'both' }, (d) => {
   const salvo = d.actionMode === 'follow' || d.actionMode === 'like' ? d.actionMode : 'both';
   mode = salvo;
@@ -729,13 +717,11 @@ if (els.alwaysOnTop) {
 }
 
 // ================================================================ eventos
-// um único botão: inicia, pausa e retoma
 els.startBtn.addEventListener('click', () => {
   if (!running) iniciarBot();
   else pausarBot();
 });
 
-// ---- salva e restaura as configurações ----
 const CAMPOS = ['tiktokUsernameInput', 'delayMin', 'delayMax', 'dailyLimit', 'longPause', 'pauseEvery', 'pageLoadSec'];
 const camposEl = {};
 const valoresSalvosAgora = {};
@@ -791,6 +777,9 @@ function aplicarConfigNaTela(content) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  // SALVA A DATA DE INSTALAÇÃO (para o aviso sumir após baixar e recarregar)
+  await chrome.storage.local.set({ installDate: Date.now() });
+
   // 1. Carrega o token salvo no campo
   const { ghToken } = await chrome.storage.local.get('ghToken');
   const tokenInput = document.getElementById('ghToken');
@@ -819,7 +808,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const box = document.getElementById('update-box');
       if (box) {
         box.style.display = 'block';
-        document.getElementById('update-title').textContent = `Nova versão ${res.updateAvailable.version} disponível!`;
+        document.getElementById('update-title').textContent = `${res.updateAvailable.version}`;
         document.getElementById('update-notes').textContent = res.updateAvailable.notes || '';
         document.getElementById('update-link').href = res.updateAvailable.download_url;
       }
