@@ -195,8 +195,42 @@ chrome.tabs.onActivated.addListener(() => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!msg || !msg.action) return;
+  if (!msg || !msg.action) {
+    // ---- LÓGICA DE ATUALIZAÇÃO E CONFIG (ADICIONADA) ----
+    if (msg && msg.type) {
+      (async () => {
+        if (msg.type === 'checkUpdate') {
+          await checkForUpdate();
+          const { updateAvailable } = await chrome.storage.local.get('updateAvailable');
+          sendResponse({ updateAvailable: updateAvailable || null });
+        }
+        if (msg.type === 'loadConfig') {
+          const result = await loadConfig();
+          sendResponse(result);
+        }
+        if (msg.type === 'saveConfig') {
+          try {
+            const result = await saveConfig(msg.config, msg.sha);
+            sendResponse({ ok: true, result });
+          } catch (e) {
+            sendResponse({ ok: false, error: e.message });
+          }
+        }
+        if (msg.type === 'saveToken') {
+          await chrome.storage.local.set({ ghToken: msg.token });
+          sendResponse({ ok: true });
+        }
+        if (msg.type === 'getToken') {
+          const token = await getToken();
+          sendResponse({ token });
+        }
+      })();
+      return true;
+    }
+    return;
+  }
 
+  // ---- SEU CÓDIGO ORIGINAL CONTINUA AQUI ----
   if (msg.action === 'openPanel') {
     openOrFocusPanel()
       .then((winId) => sendResponse({ success: !!winId, windowId: winId }))
@@ -266,9 +300,86 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  // Logs e resultados dos content scripts NÃO são repassados aqui:
-  // o painel escuta chrome.runtime.onMessage diretamente. Repassar
-  // causava mensagens duplicadas e resultados antigos no ciclo.
-
   return;
 });
+
+// =====================================================================
+//  FUNÇÕES ADICIONADAS: Verificação de Atualização e Sincronização GitHub
+// =====================================================================
+
+const GITHUB_USER = 'LDPS7';
+const GITHUB_REPO = 'LDPS-e2a';
+const VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/version.json`;
+const CONFIG_API = `https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/contents/config.json`;
+
+async function checkForUpdate() {
+  try {
+    const res = await fetch(VERSION_URL, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const localVersion = chrome.runtime.getManifest().version;
+
+    if (data.version !== localVersion) {
+      await chrome.storage.local.set({ updateAvailable: data });
+      chrome.notifications.create({
+        type: 'basic',
+        iconUrl: 'icons/icon128.png',
+        title: 'Nova versão disponível',
+        message: `Versão ${data.version} disponível. Abra o painel para baixar.`
+      });
+    } else {
+      await chrome.storage.local.remove('updateAvailable');
+    }
+  } catch (e) {
+    console.warn('Falha ao verificar atualização', e);
+  }
+}
+
+async function getToken() {
+  const { ghToken } = await chrome.storage.local.get('ghToken');
+  return ghToken || null;
+}
+
+async function loadConfig() {
+  const token = await getToken();
+  if (!token) return null;
+  try {
+    const res = await fetch(CONFIG_API, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json'
+      }
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const content = JSON.parse(atob(data.content));
+    return { content, sha: data.sha };
+  } catch (e) {
+    console.warn('Falha ao carregar config', e);
+    return null;
+  }
+}
+
+async function saveConfig(newConfig, sha) {
+  const token = await getToken();
+  if (!token) throw new Error('Token não configurado');
+  const body = {
+    message: 'Atualiza config',
+    content: btoa(JSON.stringify(newConfig, null, 2)),
+    sha
+  };
+  const res = await fetch(CONFIG_API, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json'
+    },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error('Falha ao salvar config');
+  return res.json();
+}
+
+// Verifica ao iniciar e a cada 6 horas
+checkForUpdate();
+setInterval(checkForUpdate, 6 * 60 * 60 * 1000);
