@@ -3,6 +3,6 @@
   "delayMax": "20",
   "dailyLimit": "0",
   "pauseEvery": "10",
-  "mode": "both",
-  "updatedAt": "2026-12-05T21:51:11.573Z"
+  "mode": "like",
+  "updatedAt": "2026-12-05T21:51:54.241Z"
 }
