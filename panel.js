@@ -592,4 +592,143 @@ CAMPOS.forEach((id) => {
   const el = document.getElementById(id);
   if (!el) return;
   camposEl[id] = el;
-  el.addEventListener('input', () => chrome.storage.local.set({ [id]: el
+  el.addEventListener('input', () => chrome.storage.local.set({ [id]: el.value }));
+  el.addEventListener('change', () => chrome.storage.local.set({ [id]: el.value }));
+});
+chrome.storage.local.get(CAMPOS, (d) => {
+  CAMPOS.forEach((id) => {
+    if (valoresSalvosAgora[id] === undefined && d[id] !== undefined && camposEl[id]) {
+      camposEl[id].value = d[id];
+    }
+  });
+});
+
+atualizarContadores();
+atualizarBotao();
+
+// ================================================================ log dos content scripts
+chrome.runtime.onMessage.addListener((msg) => {
+  if (!msg || !msg.action) return;
+  if (msg.action === 'e2aLog') {
+    addLog(`[e2a] ${msg.msg}`, msg.type || 'info');
+  } else if (msg.action === 'e2aError') {
+    addLog(`[e2a] ${msg.msg || msg.error || 'erro'}`, 'err');
+  } else if (msg.action === 'automationLog') {
+    addLog(msg.msg || '', 'info');
+  }
+});
+
+addLog('Painel LDPS e2a pronto. Escutando e2aLog.', 'ok');
+
+
+// =====================================================================
+// ADIÇÕES: Sincronização Inteligente (GitHub) e Aviso de Versão
+// =====================================================================
+
+// Função auxiliar para preencher a tela com as configurações
+function aplicarConfigNaTela(content) {
+  if(content.delayMin) document.getElementById('delayMin').value = content.delayMin;
+  if(content.delayMax) document.getElementById('delayMax').value = content.delayMax;
+  if(content.dailyLimit) document.getElementById('dailyLimit').value = content.dailyLimit;
+  if(content.longPause) document.getElementById('longPause').value = content.longPause;
+  if(content.pauseEvery) document.getElementById('pauseEvery').value = content.pauseEvery;
+  if(content.pageLoadSec) document.getElementById('pageLoadSec').value = content.pageLoadSec;
+  if(content.mode) {
+      mode = content.mode;
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.mode === mode);
+      });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  // SALVA A DATA DE INSTALAÇÃO (para o aviso sumir após baixar e recarregar)
+  await chrome.storage.local.set({ installDate: Date.now() });
+
+  // 1. Carrega o token salvo no campo
+  const { ghToken } = await chrome.storage.local.get('ghToken');
+  const tokenInput = document.getElementById('ghToken');
+  if (ghToken && tokenInput) tokenInput.value = ghToken;
+
+  // 2. Tenta carregar a config SALVA LOCALMENTE PRIMEIRO (para não apagar na reinstalação)
+  const localData = await chrome.storage.local.get('localConfig');
+  if (localData.localConfig) {
+      aplicarConfigNaTela(localData.localConfig);
+      addLog('Configurações locais carregadas.', 'info');
+  }
+
+  // 3. Busca no GitHub para ver se tem algo mais novo
+  if (ghToken) {
+    chrome.runtime.sendMessage({ type: 'loadConfig' }, (res) => {
+      if (res?.content) {
+        aplicarConfigNaTela(res.content);
+        window._configSha = res.sha;
+      }
+    });
+  }
+
+  // 4. Verifica atualização
+  chrome.runtime.sendMessage({ type: 'checkUpdate' }, (res) => {
+    if (res?.updateAvailable) {
+      const box = document.getElementById('update-box');
+      if (box) {
+        box.style.display = 'block';
+        document.getElementById('update-title').textContent = `${res.updateAvailable.version}`;
+        document.getElementById('update-notes').textContent = res.updateAvailable.notes || '';
+        document.getElementById('update-link').href = res.updateAvailable.download_url;
+      }
+    }
+  });
+
+  // 5. Botões
+  const saveTokenBtn = document.getElementById('saveTokenBtn');
+  if (saveTokenBtn) {
+    saveTokenBtn.addEventListener('click', () => {
+      const token = tokenInput.value.trim();
+      chrome.runtime.sendMessage({ type: 'saveToken', token }, (res) => {
+        const el = document.getElementById('tokenStatus');
+        if (el) { el.textContent = res?.ok ? 'Token salvo!' : 'Erro ao salvar'; el.style.color = res?.ok ? 'green' : 'red'; }
+      });
+    });
+  }
+
+  const saveConfigBtn = document.getElementById('saveConfigBtn');
+  if (saveConfigBtn) {
+    saveConfigBtn.addEventListener('click', () => {
+      const config = {
+        delayMin: document.getElementById('delayMin').value,
+        delayMax: document.getElementById('delayMax').value,
+        dailyLimit: document.getElementById('dailyLimit').value,
+        longPause: document.getElementById('longPause').value,
+        pauseEvery: document.getElementById('pauseEvery').value,
+        pageLoadSec: document.getElementById('pageLoadSec').value,
+        mode: mode,
+        updatedAt: new Date().toISOString()
+      };
+      saveConfigBtn.textContent = 'Salvando...';
+      chrome.runtime.sendMessage({ type: 'saveConfig', config }, (res) => {
+        saveConfigBtn.textContent = 'Salvar Configurações no GitHub';
+        if (res?.ok) {
+          addLog('Configurações salvas no GitHub!', 'ok');
+          chrome.storage.local.set({ localConfig: config }); // Salva localmente tb
+          
+          // AVISA TODAS AS OUTRAS ABAS PARA ATUALIZAREM OS CAMPOS NA HORA
+          chrome.storage.local.set({ configSync: { data: config, time: Date.now() } });
+        } else {
+          addLog('Erro ao salvar: ' + (res?.error || ''), 'err');
+        }
+      });
+    });
+  }
+
+  // 6. Ouve se OUTRA aba mudou as configurações e salva no GitHub
+  chrome.storage.onChanged.addListener((changes, namespace) => {
+    if (namespace === 'local' && changes.configSync && changes.configSync.newValue) {
+      const novaConfig = changes.configSync.newValue.data;
+      if (novaConfig) {
+        aplicarConfigNaTela(novaConfig);
+        addLog('Configurações atualizadas por outra aba!', 'ok');
+      }
+    }
+  });
+});
