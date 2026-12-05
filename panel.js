@@ -820,4 +820,52 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     });
   }
+
+  // 4. Lógica do botão de salvar CONFIGURAÇÕES no GitHub
+  const saveConfigBtn = document.getElementById('saveConfigBtn');
+  if (saveConfigBtn) {
+    // Carrega os valores iniciais do GitHub para preencher os campos
+    chrome.runtime.sendMessage({ type: 'loadConfig' }, (res) => {
+      if (res?.content) {
+        window._configSha = res.sha; // Guarda o SHA para poder atualizar
+        if(res.content.delayMin) document.getElementById('delayMin').value = res.content.delayMin;
+        if(res.content.delayMax) document.getElementById('delayMax').value = res.content.delayMax;
+        if(res.content.dailyLimit) document.getElementById('dailyLimit').value = res.content.dailyLimit;
+        if(res.content.pauseEvery) document.getElementById('pauseEvery').value = res.content.pauseEvery;
+        if(res.content.mode) {
+            mode = res.content.mode;
+            document.querySelectorAll('.mode-btn').forEach((b) => {
+                b.classList.toggle('active', b.dataset.mode === mode);
+            });
+        }
+        addLog('Configurações carregadas do GitHub.', 'ok');
+      }
+    });
+
+    saveConfigBtn.addEventListener('click', () => {
+      const config = {
+        delayMin: document.getElementById('delayMin').value,
+        delayMax: document.getElementById('delayMax').value,
+        dailyLimit: document.getElementById('dailyLimit').value,
+        pauseEvery: document.getElementById('pauseEvery').value,
+        mode: mode,
+        updatedAt: new Date().toISOString()
+      };
+      
+      saveConfigBtn.textContent = 'Salvando...';
+      
+      chrome.runtime.sendMessage({ type: 'saveConfig', config, sha: window._configSha }, (res) => {
+        saveConfigBtn.textContent = 'Salvar Configurações no GitHub';
+        if (res?.ok) {
+          addLog('Configurações salvas no GitHub com sucesso!', 'ok');
+          // Atualiza o SHA para a próxima vez que salvar
+          chrome.runtime.sendMessage({ type: 'loadConfig' }, (r) => {
+             if(r?.sha) window._configSha = r.sha;
+          });
+        } else {
+          addLog('Erro ao salvar configurações: ' + (res?.error || ''), 'err');
+        }
+      });
+    });
+  }
 });
