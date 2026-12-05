@@ -1,18 +1,21 @@
 {
   "manifest_version": 3,
   "name": "LDPS e2a",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "description": "Automação de curtir e seguir no TikTok usando o site e2a, sem API.",
   "permissions": [
     "storage",
     "tabs",
     "activeTab",
     "scripting",
-    "windows"
+    "windows",
+    "notifications"
   ],
   "host_permissions": [
     "https://e2a.app/*",
-    "https://*.tiktok.com/*"
+    "https://*.tiktok.com/*",
+    "https://api.github.com/*",
+    "https://raw.githubusercontent.com/*"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -33,21 +36,13 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://e2a.app/*"
-      ],
-      "js": [
-        "content_e2a.js"
-      ],
+      "matches": ["https://e2a.app/*"],
+      "js": ["content_e2a.js"],
       "run_at": "document_idle"
     },
     {
-      "matches": [
-        "https://*.tiktok.com/*"
-      ],
-      "js": [
-        "content_tiktok.js"
-      ],
+      "matches": ["https://*.tiktok.com/*"],
+      "js": ["content_tiktok.js"],
       "run_at": "document_idle"
     }
   ]
