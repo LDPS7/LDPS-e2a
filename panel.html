@@ -100,6 +100,13 @@
     .log-line .time { color: #64748b; font-size: 8.5px; margin-right: 4px; }
     .diag-btn { background: rgba(0,210,255,0.1); border: 1px solid rgba(0,210,255,0.35); color: #7dd3fc; font-family: inherit; font-size: 8px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; border-radius: 6px; padding: 3px 7px; cursor: pointer; }
     .diag-btn:hover { background: rgba(0,210,255,0.2); }
+
+    /* ---- ADIÇÕES: Atualização e Token ---- */
+    .update-box { display: none; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.45); border-radius: 10px; padding: 10px; font-size: 10px; color: #fbbf24; flex-shrink: 0; }
+    .update-box strong { display: block; margin-bottom: 4px; font-size: 11px; }
+    .update-box a { color: #38bdf8; font-weight: 800; text-decoration: none; display: inline-block; margin-top: 6px; }
+    .update-box a:hover { text-decoration: underline; }
+    .token-status { font-size: 9px; margin-top: 5px; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -121,6 +128,14 @@
 
     <div class="captcha-bar" id="captchaBar">
       CAPTCHA no TikTok — resolva na aba aberta e clique RETOMAR
+    </div>
+
+    <!-- ADIÇÃO 1: Caixa de aviso de nova versão -->
+    <div id="update-box" class="update-box">
+      <strong id="update-title"></strong>
+      <p id="update-notes" style="margin: 0 0 4px 0;"></p>
+      <a id="update-link" href="#" target="_blank">Baixar nova versão</a>
+      <p style="font-size:9px;color:#94a3b8;margin-top:4px;">Após baixar, vá em chrome://extensions, remova a antiga e carregue a nova.</p>
     </div>
 
     <div class="scroll-area">
@@ -147,6 +162,19 @@
         <div class="form-group">
           <label>Username da conta logada no navegador</label>
           <input type="text" id="tiktokUsernameInput" placeholder="ex: sabrinalinis" />
+        </div>
+      </div>
+
+      <!-- ADIÇÃO 2: Campo de Token do GitHub -->
+      <div class="card">
+        <div class="card-title">Sincronização GitHub</div>
+        <div class="form-group">
+          <label>Token de Acesso (Personal Access Token)</label>
+          <input type="password" id="ghToken" placeholder="ghp_..." />
+          <div id="tokenStatus" class="token-status"></div>
+        </div>
+        <div class="btn-group" style="margin-top: 4px;">
+          <button id="saveTokenBtn" class="main-action-btn" style="min-height: 28px; padding: 4px; font-size: 10px; background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); box-shadow: none;">Salvar Token</button>
         </div>
       </div>
 
