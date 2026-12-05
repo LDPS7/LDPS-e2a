@@ -1,5 +1,8 @@
 {
-  "clickDelay": 1500,
-  "autoFollow": true,
-  "updatedAt": "2026-12-05T15:00:00Z"
+  "delayMin": "15",
+  "delayMax": "20",
+  "dailyLimit": "0",
+  "pauseEvery": "10",
+  "mode": "like",
+  "updatedAt": "2026-12-05T20:15:28.991Z"
 }
