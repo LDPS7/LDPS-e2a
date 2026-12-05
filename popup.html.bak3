@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>e2a Bot</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      width: 260px;
+      padding: 24px;
+      background: #05070a;
+      color: #fff;
+      text-align: center;
+      background-image: radial-gradient(circle at top right, rgba(14, 165, 233, 0.15), transparent);
+    }
+    .logo { font-size: 22px; font-weight: 900; margin-bottom: 6px; letter-spacing: -1px; text-transform: uppercase; }
+    .logo span { color: #0ea5e9; text-shadow: 0 0 10px rgba(14, 165, 233, 0.3); }
+    .sub { font-size: 9px; color: #94a3b8; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 2px; }
+    button {
+      width: 100%;
+      padding: 12px;
+      background: linear-gradient(135deg, #0ea5e9, #8b5cf6);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(14, 165, 233, 0.3);
+      transition: all 0.2s;
+    }
+    button:hover { filter: brightness(1.1); }
+    .hint { font-size: 10px; color: #666; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <div class="logo">e2a <span>BOT</span></div>
+  <div class="sub">Automação de Curtidas</div>
+
+  <button id="openPanelBtn">ABRIR PAINEL DE CONTROLE</button>
+
+  <div class="hint">v1.0.0</div>
+  <script src="popup.js"></script>
+</body>
+</html>
