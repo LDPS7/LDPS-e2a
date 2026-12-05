@@ -1,13 +1,7 @@
 'use strict';
 
 // =====================================================================
-//  panel.js — fluxo do bot (LDPS e2a)
-//
-//  Regra de ouro: nunca confiar em tempo fixo. Cada passo pergunta ao
-//  content script "o elemento já está na tela?" e só segue quando está.
-//  É isso que fazia o bot parar: ele clicava Confirmar antes do botão
-//  existir (o e2a carrega a tarefa por AJAX), o modal já tinha fechado,
-//  e o ciclo morria sem log.
+//  panel.js — fluxo do bot (LDPS e2a) e sincronização GitHub
 // =====================================================================
 
 const E2A_ACTIONS_URL = 'https://e2a.app/dashboard/earn/tiktok';
@@ -742,8 +736,6 @@ els.startBtn.addEventListener('click', () => {
 });
 
 // ---- salva e restaura as configurações ----
-// O evento 'change' só dispara quando o campo PERDE O FOCO. Se a pessoa digita
-// e clica direto em INICIAR, o valor nunca era salvo. Agora 'input' salva a cada tecla.
 const CAMPOS = ['tiktokUsernameInput', 'delayMin', 'delayMax', 'dailyLimit', 'longPause', 'pauseEvery', 'pageLoadSec'];
 const camposEl = {};
 const valoresSalvosAgora = {};
@@ -766,8 +758,6 @@ atualizarContadores();
 atualizarBotao();
 
 // ================================================================ log dos content scripts
-// O content_e2a.js manda o log por chrome.runtime.sendMessage({action:'e2aLog'}).
-// O painel precisa ESCUTAR isso, senão as mensagens do e2a se perdem.
 chrome.runtime.onMessage.addListener((msg) => {
   if (!msg || !msg.action) return;
   if (msg.action === 'e2aLog') {
@@ -779,13 +769,26 @@ chrome.runtime.onMessage.addListener((msg) => {
   }
 });
 
-// teste de vida: se o painel abriu, o log mostra isto primeiro
 addLog('Painel LDPS e2a pronto. Escutando e2aLog.', 'ok');
 
 
 // =====================================================================
-// ADIÇÕES: Verificação de Atualização e Token (GitHub)
+// ADIÇÕES: Sincronização Inteligente (GitHub) e Aviso de Versão
 // =====================================================================
+
+// Função auxiliar para preencher a tela com as configurações
+function aplicarConfigNaTela(content) {
+  if(content.delayMin) document.getElementById('delayMin').value = content.delayMin;
+  if(content.delayMax) document.getElementById('delayMax').value = content.delayMax;
+  if(content.dailyLimit) document.getElementById('dailyLimit').value = content.dailyLimit;
+  if(content.pauseEvery) document.getElementById('pauseEvery').value = content.pauseEvery;
+  if(content.mode) {
+      mode = content.mode;
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.mode === mode);
+      });
+  }
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
   // 1. Carrega o token salvo no campo
@@ -793,7 +796,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   const tokenInput = document.getElementById('ghToken');
   if (ghToken && tokenInput) tokenInput.value = ghToken;
 
-  // 2. Verifica se há atualização e mostra a caixa no topo do painel
+  // 2. Tenta carregar a config SALVA LOCALMENTE PRIMEIRO (para não apagar na reinstalação)
+  const localData = await chrome.storage.local.get('localConfig');
+  if (localData.localConfig) {
+      aplicarConfigNaTela(localData.localConfig);
+      addLog('Configurações locais carregadas.', 'info');
+  }
+
+  // 3. Busca no GitHub para ver se tem algo mais novo
+  if (ghToken) {
+    chrome.runtime.sendMessage({ type: 'loadConfig' }, (res) => {
+      if (res?.content) {
+        aplicarConfigNaTela(res.content);
+        window._configSha = res.sha;
+      }
+    });
+  }
+
+  // 4. Verifica atualização
   chrome.runtime.sendMessage({ type: 'checkUpdate' }, (res) => {
     if (res?.updateAvailable) {
       const box = document.getElementById('update-box');
@@ -806,42 +826,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // 3. Lógica do botão de salvar o token
+  // 5. Botões
   const saveTokenBtn = document.getElementById('saveTokenBtn');
   if (saveTokenBtn) {
     saveTokenBtn.addEventListener('click', () => {
       const token = tokenInput.value.trim();
       chrome.runtime.sendMessage({ type: 'saveToken', token }, (res) => {
         const el = document.getElementById('tokenStatus');
-        if (el) {
-          el.textContent = res?.ok ? 'Token salvo com sucesso!' : 'Erro ao salvar token';
-          el.style.color = res?.ok ? 'green' : 'red';
-        }
+        if (el) { el.textContent = res?.ok ? 'Token salvo!' : 'Erro ao salvar'; el.style.color = res?.ok ? 'green' : 'red'; }
       });
     });
   }
 
-  // 4. Lógica do botão de salvar CONFIGURAÇÕES no GitHub
   const saveConfigBtn = document.getElementById('saveConfigBtn');
   if (saveConfigBtn) {
-    // Carrega os valores iniciais do GitHub para preencher os campos
-    chrome.runtime.sendMessage({ type: 'loadConfig' }, (res) => {
-      if (res?.content) {
-        window._configSha = res.sha; // Guarda o SHA para poder atualizar
-        if(res.content.delayMin) document.getElementById('delayMin').value = res.content.delayMin;
-        if(res.content.delayMax) document.getElementById('delayMax').value = res.content.delayMax;
-        if(res.content.dailyLimit) document.getElementById('dailyLimit').value = res.content.dailyLimit;
-        if(res.content.pauseEvery) document.getElementById('pauseEvery').value = res.content.pauseEvery;
-        if(res.content.mode) {
-            mode = res.content.mode;
-            document.querySelectorAll('.mode-btn').forEach((b) => {
-                b.classList.toggle('active', b.dataset.mode === mode);
-            });
-        }
-        addLog('Configurações carregadas do GitHub.', 'ok');
-      }
-    });
-
     saveConfigBtn.addEventListener('click', () => {
       const config = {
         delayMin: document.getElementById('delayMin').value,
@@ -851,19 +849,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         mode: mode,
         updatedAt: new Date().toISOString()
       };
-      
       saveConfigBtn.textContent = 'Salvando...';
-      
-      chrome.runtime.sendMessage({ type: 'saveConfig', config, sha: window._configSha }, (res) => {
+      chrome.runtime.sendMessage({ type: 'saveConfig', config }, (res) => {
         saveConfigBtn.textContent = 'Salvar Configurações no GitHub';
         if (res?.ok) {
-          addLog('Configurações salvas no GitHub com sucesso!', 'ok');
-          // Atualiza o SHA para a próxima vez que salvar
-          chrome.runtime.sendMessage({ type: 'loadConfig' }, (r) => {
-             if(r?.sha) window._configSha = r.sha;
-          });
+          addLog('Configurações salvas no GitHub!', 'ok');
+          chrome.storage.local.set({ localConfig: config }); // Salva localmente tb
         } else {
-          addLog('Erro ao salvar configurações: ' + (res?.error || ''), 'err');
+          addLog('Erro ao salvar: ' + (res?.error || ''), 'err');
         }
       });
     });
