@@ -781,3 +781,43 @@ chrome.runtime.onMessage.addListener((msg) => {
 
 // teste de vida: se o painel abriu, o log mostra isto primeiro
 addLog('Painel LDPS e2a pronto. Escutando e2aLog.', 'ok');
+
+
+// =====================================================================
+// ADIÇÕES: Verificação de Atualização e Token (GitHub)
+// =====================================================================
+
+document.addEventListener('DOMContentLoaded', async () => {
+  // 1. Carrega o token salvo no campo
+  const { ghToken } = await chrome.storage.local.get('ghToken');
+  const tokenInput = document.getElementById('ghToken');
+  if (ghToken && tokenInput) tokenInput.value = ghToken;
+
+  // 2. Verifica se há atualização e mostra a caixa no topo do painel
+  chrome.runtime.sendMessage({ type: 'checkUpdate' }, (res) => {
+    if (res?.updateAvailable) {
+      const box = document.getElementById('update-box');
+      if (box) {
+        box.style.display = 'block';
+        document.getElementById('update-title').textContent = `Nova versão ${res.updateAvailable.version} disponível!`;
+        document.getElementById('update-notes').textContent = res.updateAvailable.notes || '';
+        document.getElementById('update-link').href = res.updateAvailable.download_url;
+      }
+    }
+  });
+
+  // 3. Lógica do botão de salvar o token
+  const saveTokenBtn = document.getElementById('saveTokenBtn');
+  if (saveTokenBtn) {
+    saveTokenBtn.addEventListener('click', () => {
+      const token = tokenInput.value.trim();
+      chrome.runtime.sendMessage({ type: 'saveToken', token }, (res) => {
+        const el = document.getElementById('tokenStatus');
+        if (el) {
+          el.textContent = res?.ok ? 'Token salvo com sucesso!' : 'Erro ao salvar token';
+          el.style.color = res?.ok ? 'green' : 'red';
+        }
+      });
+    });
+  }
+});
