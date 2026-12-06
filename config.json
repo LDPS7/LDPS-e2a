@@ -2,9 +2,7 @@
   "delayMin": "10",
   "delayMax": "20",
   "dailyLimit": "0",
-  "longPause": "60-180",
   "pauseEvery": "10",
-  "pageLoadSec": "10",
-  "mode": "both",
-  "updatedAt": "2026-12-05T22:27:29.180Z"
+  "mode": "like",
+  "updatedAt": "2026-12-06T02:42:00.349Z"
 }
